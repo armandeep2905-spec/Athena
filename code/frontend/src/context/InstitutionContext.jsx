@@ -2,18 +2,24 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 
 const InstitutionContext = createContext(null);
 
+/**
+ * Tracks the user's selected campus during onboarding.
+ * Email verification status is NEVER persisted or trusted in localStorage —
+ * verification is strictly proven by the backend via short-lived server-side tokens.
+ */
 export function InstitutionProvider({ children }) {
   const [selectedInstitution, setSelectedInstitution] = useState(null);
-  const [isVerified, setIsVerified] = useState(false);
 
-  // Restore from localStorage on mount
   useEffect(() => {
     const saved = localStorage.getItem('athena_institution');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        setSelectedInstitution(parsed.institution);
-        setIsVerified(parsed.verified);
+        // Support both legacy { institution, verified } and plain institution objects
+        const inst = parsed?.institution || (parsed?.id ? parsed : null);
+        if (inst) {
+          setSelectedInstitution(inst);
+        }
       } catch {
         localStorage.removeItem('athena_institution');
       }
@@ -22,34 +28,20 @@ export function InstitutionProvider({ children }) {
 
   const selectInstitution = useCallback((institution) => {
     setSelectedInstitution(institution);
-    setIsVerified(false);
     localStorage.setItem(
       'athena_institution',
-      JSON.stringify({ institution, verified: false })
+      JSON.stringify({ institution })
     );
   }, []);
 
-  const markVerified = useCallback(() => {
-    setIsVerified(true);
-    if (selectedInstitution) {
-      localStorage.setItem(
-        'athena_institution',
-        JSON.stringify({ institution: selectedInstitution, verified: true })
-      );
-    }
-  }, [selectedInstitution]);
-
   const clearInstitution = useCallback(() => {
     setSelectedInstitution(null);
-    setIsVerified(false);
     localStorage.removeItem('athena_institution');
   }, []);
 
   const value = {
     selectedInstitution,
-    isVerified,
     selectInstitution,
-    markVerified,
     clearInstitution,
   };
 

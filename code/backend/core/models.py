@@ -139,3 +139,83 @@ class Reminder(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class EmailOTP(models.Model):
+    PURPOSE_SIGNUP = "SIGNUP"
+    PURPOSE_LOGIN = "LOGIN"
+    PURPOSE_RESET_PASSWORD = "RESET_PASSWORD"
+    PURPOSE_EMAIL_VERIFY = "EMAIL_VERIFY"
+
+    PURPOSE_CHOICES = (
+        (PURPOSE_SIGNUP, "Signup Verification"),
+        (PURPOSE_LOGIN, "Login Verification"),
+        (PURPOSE_RESET_PASSWORD, "Password Reset"),
+        (PURPOSE_EMAIL_VERIFY, "Email Re-Verification"),
+    )
+
+    email = models.EmailField(db_index=True)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        related_name="email_otps",
+        null=True,
+        blank=True,
+    )
+    otp_hash = models.CharField(max_length=128)
+    purpose = models.CharField(max_length=20, choices=PURPOSE_CHOICES)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    is_used = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["email", "purpose", "is_used"]),
+            models.Index(fields=["email", "created_at"]),
+            models.Index(fields=["ip_address", "created_at"]),
+        ]
+
+    def is_valid(self):
+        from django.utils import timezone
+        return not self.is_used and timezone.now() <= self.expires_at and self.attempts < 5
+
+    def __str__(self):
+        return f"{self.email} ({self.purpose}) [{self.created_at:%Y-%m-%d %H:%M}]"
+
+
+class SignupAuthorization(models.Model):
+    """Short-lived, single-use server-side proof of verified email ownership for signup."""
+
+    email = models.EmailField(db_index=True)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        related_name="signup_authorizations",
+    )
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    otp_record = models.ForeignKey(
+        EmailOTP,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="signup_authorizations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    is_used = models.BooleanField(default=False)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["email", "institution", "is_used"]),
+        ]
+
+    def is_valid(self):
+        from django.utils import timezone
+        return not self.is_used and timezone.now() <= self.expires_at
+
+    def __str__(self):
+        return f"SignupAuth({self.email}, inst={self.institution_id}, used={self.is_used})"

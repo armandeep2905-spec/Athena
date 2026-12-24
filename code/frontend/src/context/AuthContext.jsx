@@ -38,6 +38,22 @@ export function AuthProvider({ children }) {
     return result;
   }, [persistAuth]);
 
+  const loginWithOtp = useCallback(async (email, otp) => {
+    const result = await authApi.verifyLoginOtp(email, otp);
+    if (result.data) {
+      persistAuth(result.data.token, result.data.user);
+    }
+    return result;
+  }, [persistAuth]);
+
+  const completeRegistration = useCallback(async (data) => {
+    const result = await authApi.completeRegistration(data);
+    if (result.data) {
+      persistAuth(result.data.token, result.data.user);
+    }
+    return result;
+  }, [persistAuth]);
+
   const register = useCallback(async (data) => {
     const result = await authApi.register(data);
     if (result.data) {
@@ -45,6 +61,14 @@ export function AuthProvider({ children }) {
     }
     return result;
   }, [persistAuth]);
+
+  const updateUser = useCallback((userData) => {
+    setUser((prev) => {
+      const merged = { ...prev, ...userData };
+      localStorage.setItem('athena_user', JSON.stringify(merged));
+      return merged;
+    });
+  }, []);
 
   const logout = useCallback(() => {
     localStorage.removeItem('athena_token');
@@ -60,7 +84,10 @@ export function AuthProvider({ children }) {
     isAuthenticated: !!token,
     loading,
     login,
+    loginWithOtp,
+    completeRegistration,
     register,
+    updateUser,
     logout,
   };
 

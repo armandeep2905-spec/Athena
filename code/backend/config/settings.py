@@ -61,7 +61,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -152,3 +152,55 @@ CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
+
+# --- Email / Brevo Configuration ----------------------------------------
+# Switch between "smtp" (Brevo SMTP Relay) and "api" (Brevo Transactional Email API)
+EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "smtp").strip().lower()
+
+# Brevo SMTP Relay settings (used when EMAIL_PROVIDER=smtp)
+BREVO_SMTP_HOST = os.getenv("BREVO_SMTP_HOST", "smtp-relay.brevo.com").strip()
+BREVO_SMTP_PORT = int(os.getenv("BREVO_SMTP_PORT", 587))
+BREVO_SMTP_LOGIN = os.getenv("BREVO_SMTP_LOGIN", "").strip()
+BREVO_SMTP_KEY = os.getenv("BREVO_SMTP_KEY", "").strip()
+
+# Brevo Transactional Email API settings (used when EMAIL_PROVIDER=api)
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+BREVO_API_URL = os.getenv("BREVO_API_URL", "https://api.brevo.com/v3/smtp/email").strip()
+
+# Common sender settings (shared by both SMTP and API)
+BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+BREVO_SENDER_NAME = os.getenv("BREVO_SENDER_NAME", "Athena Verification").strip()
+BREVO_REPLY_TO = os.getenv("BREVO_REPLY_TO", "").strip()
+
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", 15))
+
+# Keep Django's standard EMAIL_* settings wired to Brevo SMTP for compatibility
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend"
+    if (EMAIL_PROVIDER == "smtp" and BREVO_SMTP_LOGIN and BREVO_SMTP_KEY)
+    else "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = BREVO_SMTP_HOST
+EMAIL_PORT = BREVO_SMTP_PORT
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = BREVO_SMTP_LOGIN
+EMAIL_HOST_PASSWORD = BREVO_SMTP_KEY
+DEFAULT_FROM_EMAIL = (
+    f"{BREVO_SENDER_NAME} <{BREVO_SENDER_EMAIL}>"
+    if BREVO_SENDER_EMAIL
+    else "Athena Verification <noreply@athena.edu>"
+)
+
+# --- OTP Security Configuration -----------------------------------------
+OTP_LENGTH = 6
+OTP_EXPIRY_MINUTES = int(os.getenv("OTP_EXPIRY_MINUTES", 5))
+OTP_RESEND_COOLDOWN_SECONDS = int(os.getenv("OTP_RESEND_COOLDOWN_SECONDS", 60))
+OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS", 5))
+OTP_EMAIL_RATE_LIMIT = int(os.getenv("OTP_EMAIL_RATE_LIMIT", 5))
+OTP_IP_RATE_LIMIT = int(os.getenv("OTP_IP_RATE_LIMIT", 15))
+OTP_RATE_LIMIT_WINDOW_MINUTES = int(os.getenv("OTP_RATE_LIMIT_WINDOW_MINUTES", 15))
+SIGNUP_AUTH_EXPIRY_MINUTES = int(os.getenv("SIGNUP_AUTH_EXPIRY_MINUTES", 15))
+AUTH_IP_RATE_LIMIT = int(os.getenv("AUTH_IP_RATE_LIMIT", 30))
+AUTH_IP_RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("AUTH_IP_RATE_LIMIT_WINDOW_SECONDS", 300))
+TRUST_PROXY_HEADERS = env_bool("TRUST_PROXY_HEADERS", default=False)

@@ -1,0 +1,16 @@
+{% autoescape off %}Athena — {{ purpose_title }}
+
+Hello,
+
+Use the following one-time verification code to {{ purpose_action }}{% if institution_name %} for {{ institution_name }}{% endif %}:
+
+    {{ otp }}
+
+This code will expire in {{ expiry_minutes }} minutes and can only be used once.
+
+Security notice: Never share this verification code with anyone. Athena staff will never ask you for this code.
+
+If you did not request this code, you can safely ignore this email.
+
+— {{ sender_name|default:"Athena Verification" }} | Multi-Institution AI Campus Companion
+{% endautoescape %}

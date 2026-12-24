@@ -1,10 +1,13 @@
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from core.models import (
     Building,
     Course,
     Department,
+    EmailOTP,
     Event,
     Faculty,
     Floor,
@@ -14,6 +17,8 @@ from core.models import (
     Society,
     Student,
 )
+
+from .otp_service import is_email_in_domain, normalize_domain, normalize_email
 
 
 class UserPublicSerializer(serializers.ModelSerializer):
@@ -60,29 +65,232 @@ class UserPublicSerializer(serializers.ModelSerializer):
         return "student"
 
 
-class RegisterSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=255)
+def _validate_institution_and_email(email, institution_id):
+    """Ensure institution exists, has an email_domain, and email matches exactly."""
+    institution = Institution.objects.filter(id=institution_id).first()
+    if not institution:
+        raise serializers.ValidationError({"institution_id": "Institution not found."})
+    domain = normalize_domain(institution.email_domain)
+    if not domain:
+        raise serializers.ValidationError(
+            {"institution_id": "This institution does not have an email domain configured."}
+        )
+    if not is_email_in_domain(email, domain):
+        raise serializers.ValidationError(
+            {"email": f"Email must belong to the @{domain} domain for {institution.name}."}
+        )
+    return institution
+
+
+def _run_password_validators(password, email="", name=""):
+    temp_user = User(username=email or "", email=email or "", first_name=name or "")
+    try:
+        validate_password(password, user=temp_user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(list(exc.messages))
+
+
+class RegisterSendOtpSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, min_length=8)
     institution_id = serializers.IntegerField()
 
     def validate_email(self, value):
-        email = value.lower().strip()
-        if not email.endswith("@thapar.edu"):
-            raise serializers.ValidationError("Only emails with the @thapar.edu domain can be registered.")
-        if User.objects.filter(email__iexact=email).exists():
-            raise serializers.ValidationError("An account with this email already exists.")
-        return email
+        return normalize_email(value)
 
-    def validate_institution_id(self, value):
-        if not Institution.objects.filter(id=value).exists():
-            raise serializers.ValidationError("Institution not found.")
-        return value
+    def validate(self, attrs):
+        email = attrs["email"]
+        institution = _validate_institution_and_email(email, attrs["institution_id"])
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                {"email": "An account with this institutional email already exists. Please sign in."}
+            )
+        attrs["institution"] = institution
+        return attrs
+
+
+class RegisterVerifyOtpSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    institution_id = serializers.IntegerField()
+    otp = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_otp(self, value):
+        clean = value.strip()
+        if len(clean) != 6 or not clean.isdigit():
+            raise serializers.ValidationError("Verification code must be exactly 6 digits.")
+        return clean
+
+    def validate(self, attrs):
+        institution = _validate_institution_and_email(attrs["email"], attrs["institution_id"])
+        attrs["institution"] = institution
+        return attrs
+
+
+class RegisterCompleteSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    institution_id = serializers.IntegerField()
+    signup_token = serializers.CharField(write_only=True, min_length=16)
+    name = serializers.CharField(max_length=255)
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_name(self, value):
+        clean = value.strip()
+        if not clean:
+            raise serializers.ValidationError("Full name is required.")
+        return clean
+
+    def validate(self, attrs):
+        email = attrs["email"]
+        institution = _validate_institution_and_email(email, attrs["institution_id"])
+        if attrs["password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        try:
+            _run_password_validators(attrs["password"], email=email, name=attrs["name"])
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({"password": exc.detail})
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                {"email": "An account with this email already exists."}
+            )
+        attrs["institution"] = institution
+        return attrs
+
+
+class SendOtpSerializer(serializers.Serializer):
+    """Legacy-compatible OTP request serializer (routes securely by purpose)."""
+    email = serializers.EmailField()
+    purpose = serializers.ChoiceField(
+        choices=["register", "reset_password", "login", "SIGNUP", "LOGIN", "RESET_PASSWORD"]
+    )
+    institution_id = serializers.IntegerField(required=False)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+
+class RegisterSerializer(serializers.Serializer):
+    """Legacy-compatible registration serializer; OTP or signup_token is strictly mandatory."""
+    name = serializers.CharField(max_length=255)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True, required=False)
+    institution_id = serializers.IntegerField()
+    otp = serializers.CharField(max_length=6, min_length=6, required=False)
+    signup_token = serializers.CharField(write_only=True, required=False)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_name(self, value):
+        clean = value.strip()
+        if not clean:
+            raise serializers.ValidationError("Full name is required.")
+        return clean
+
+    def validate(self, attrs):
+        email = attrs["email"]
+        institution = _validate_institution_and_email(email, attrs["institution_id"])
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                {"email": "An account with this email already exists."}
+            )
+        if "confirm_password" in attrs and attrs["password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        try:
+            _run_password_validators(attrs["password"], email=email, name=attrs["name"])
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({"password": exc.detail})
+        if not attrs.get("otp") and not attrs.get("signup_token"):
+            raise serializers.ValidationError(
+                {"otp": "Email OTP verification is mandatory to create an account."}
+            )
+        if attrs.get("otp"):
+            clean_otp = attrs["otp"].strip()
+            if len(clean_otp) != 6 or not clean_otp.isdigit():
+                raise serializers.ValidationError(
+                    {"otp": "Verification code must be exactly 6 digits."}
+                )
+            attrs["otp"] = clean_otp
+        attrs["institution"] = institution
+        return attrs
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6, min_length=6)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_otp(self, value):
+        clean = value.strip()
+        if len(clean) != 6 or not clean.isdigit():
+            raise serializers.ValidationError("Verification code must be exactly 6 digits.")
+        return clean
+
+    def validate(self, attrs):
+        try:
+            _run_password_validators(attrs["new_password"], email=attrs["email"])
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({"new_password": exc.detail})
+        return attrs
 
 
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+
+class LoginSendOtpSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+
+class LoginVerifyOtpSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_otp(self, value):
+        clean = value.strip()
+        if len(clean) != 6 or not clean.isdigit():
+            raise serializers.ValidationError("Verification code must be exactly 6 digits.")
+        return clean
+
+
+class EmailVerifySendOtpSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+
+class EmailVerifyConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_email(self, value):
+        return normalize_email(value)
+
+    def validate_otp(self, value):
+        clean = value.strip()
+        if len(clean) != 6 or not clean.isdigit():
+            raise serializers.ValidationError("Verification code must be exactly 6 digits.")
+        return clean
 
 
 class InstitutionSerializer(serializers.ModelSerializer):
@@ -208,14 +416,24 @@ class BuildingSerializer(serializers.ModelSerializer):
 
 class ReminderSerializer(serializers.ModelSerializer):
     studentId = serializers.IntegerField(source="student_id", read_only=True)
+    date = serializers.CharField(source="reminder_date", required=False, allow_blank=True, allow_null=True)
+    note = serializers.CharField(source="description", required=False, allow_blank=True, allow_null=True)
 
     class Meta:
         model = Reminder
-        fields = ["id", "studentId", "title", "reminder_date", "description"]
+        fields = ["id", "studentId", "title", "reminder_date", "description", "date", "note"]
 
     def create(self, validated_data):
-        validated_data["student"] = self.context["request"].user.student_profile
+        request = self.context.get("request")
+        if request and hasattr(request.user, "student_profile"):
+            validated_data["student"] = request.user.student_profile
         return super().create(validated_data)
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255, required=False)
+    rollNumber = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
+    roll_number = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
 
 
 class QuerySerializer(serializers.Serializer):
