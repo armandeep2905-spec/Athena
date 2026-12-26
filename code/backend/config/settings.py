@@ -152,6 +152,8 @@ CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
+    
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # --- Email / Brevo Configuration ----------------------------------------
 # Switch between "smtp" (Brevo SMTP Relay) and "api" (Brevo Transactional Email API)
