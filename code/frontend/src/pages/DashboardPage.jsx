@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import PageShell from '../components/layout/PageShell';
 import NavTile from '../components/dashboard/NavTile';
 import ReminderCard from '../components/dashboard/ReminderCard';
-import DateCard from '../components/dashboard/DateCard';
 import AddReminderModal from '../components/dashboard/AddReminderModal';
 import SettingsModal from '../components/dashboard/SettingsModal';
 import Loader from '../components/ui/Loader';
@@ -45,24 +44,6 @@ export default function DashboardPage() {
       setReminders((prev) => (prev || []).filter((r) => r.id !== id));
     }
   };
-
-  const dates = [
-    {
-      date: '2026-09-25',
-      title: 'Mid-Semester Examinations Begin',
-      description: 'Consult academics portal for branch-wise date sheet & seating plans',
-    },
-    {
-      date: '2026-10-15',
-      title: 'Semester Fee Submission Deadline',
-      description: 'Webkiosk portal clearance required for end-semester registration',
-    },
-    {
-      date: '2026-11-20',
-      title: 'Capstone & Project Interim Evaluations',
-      description: 'Submission of preliminary project documentation to faculty guides',
-    },
-  ];
 
   const reminderCount = reminders ? reminders.length : 0;
 
@@ -182,80 +163,59 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* Personalized Reminders & Official Deadlines */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Account-Specific Academic Reminders */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-on-surface">Your Account Reminders</h2>
-                <p className="text-[11px] text-muted font-mono">
-                  Stored securely for {user?.email}
-                </p>
-              </div>
-              <button
-                onClick={() => setIsReminderModalOpen(true)}
-                className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>New Reminder</span>
-              </button>
-            </div>
-
-            {loading ? (
-              <div className="p-8 flex justify-center border border-border rounded-theme-lg bg-surface-raised">
-                <Loader />
-              </div>
-            ) : reminders && reminders.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {reminders.map((r) => (
-                  <ReminderCard
-                    key={r.id}
-                    reminder={r}
-                    onDelete={handleDeleteReminder}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="p-8 text-center border border-dashed border-border rounded-theme-lg bg-surface-alt/40 space-y-2">
-                <div className="w-8 h-8 rounded-full bg-surface-raised border border-border mx-auto flex items-center justify-center text-muted">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                  </svg>
-                </div>
-                <p className="text-xs font-medium text-on-surface">No pending reminders</p>
-                <p className="text-[11px] text-muted max-w-xs mx-auto leading-relaxed">
-                  Track assignments, exam dates, or lab evaluations tied directly to your account.
-                </p>
-                <div className="pt-1">
-                  <Button size="sm" variant="outline" onClick={() => setIsReminderModalOpen(true)}>
-                    + Create First Reminder
-                  </Button>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Official TIET Calendar Deadlines */}
-          <section className="space-y-3">
+        {/* Personalized Account Reminders */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-on-surface">Official Academic Deadlines</h2>
+              <h2 className="text-sm font-semibold text-on-surface">Your Account Reminders</h2>
               <p className="text-[11px] text-muted font-mono">
-                Office of the Dean of Academic Affairs (DoAA)
+                Stored securely for {user?.email}
               </p>
             </div>
+            <button
+              onClick={() => setIsReminderModalOpen(true)}
+              className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>New Reminder</span>
+            </button>
+          </div>
 
-            <div className="space-y-2.5">
-              {dates.map((d, i) => (
-                <div key={i} className="p-3.5 rounded-theme-lg border border-border bg-surface-raised shadow-theme-sm">
-                  <DateCard date={d.date} title={d.title} description={d.description} />
-                </div>
+          {loading ? (
+            <div className="p-8 flex justify-center border border-border rounded-theme-lg bg-surface-raised">
+              <Loader />
+            </div>
+          ) : reminders && reminders.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {reminders.map((r) => (
+                <ReminderCard
+                  key={r.id}
+                  reminder={r}
+                  onDelete={handleDeleteReminder}
+                />
               ))}
             </div>
-          </section>
-        </div>
+          ) : (
+            <div className="p-8 text-center border border-dashed border-border rounded-theme-lg bg-surface-alt/40 space-y-2">
+              <div className="w-8 h-8 rounded-full bg-surface-raised border border-border mx-auto flex items-center justify-center text-muted">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+              </div>
+              <p className="text-xs font-medium text-on-surface">No pending reminders</p>
+              <p className="text-[11px] text-muted max-w-xs mx-auto leading-relaxed">
+                Track assignments, exam dates, or lab evaluations tied directly to your account.
+              </p>
+              <div className="pt-1">
+                <Button size="sm" variant="secondary" onClick={() => setIsReminderModalOpen(true)}>
+                  + Create First Reminder
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
 
       <AddReminderModal

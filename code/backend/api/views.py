@@ -761,34 +761,6 @@ class ReminderViewSet(viewsets.ModelViewSet):
         if not user or not user.is_authenticated:
             return Reminder.objects.none()
         student = _get_or_create_student_profile(user)
-
-        # Seed initial starter reminders if this student account has none yet
-        if not Reminder.objects.filter(student=student).exists():
-            starter_reminders = [
-                {
-                    "title": "Software Engineering Assignment Due",
-                    "reminder_date": "2026-09-12",
-                    "description": "Submit UCS503 project report on GitHub. Include all team member journals.",
-                },
-                {
-                    "title": "Mid-Semester Examinations",
-                    "reminder_date": "2026-09-25",
-                    "description": "Mid-semester exams begin. Check date sheet for subject-wise schedule.",
-                },
-                {
-                    "title": "Hackathon Registration Deadline",
-                    "reminder_date": "2026-09-18",
-                    "description": "Register your team for Build for Good hackathon before the deadline.",
-                },
-                {
-                    "title": "Library Book Return",
-                    "reminder_date": "2026-09-14",
-                    "description": "Return 'Design Patterns' by Gamma et al. to the central library.",
-                },
-            ]
-            for sr in starter_reminders:
-                Reminder.objects.create(student=student, **sr)
-
         return Reminder.objects.filter(student=student).order_by("-id")
 
     def perform_create(self, serializer):
