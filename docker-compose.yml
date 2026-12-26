@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: ./code/backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ./code/backend/.env
+        required: false
+    environment:
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1,backend
+    volumes:
+      - ./code/backend:/app
+
+  frontend:
+    build:
+      context: ./code/frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    volumes:
+      - ./code/frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  frontend_node_modules:
